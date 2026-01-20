@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verificación Facial</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            max-width: 1000px;
+            width: 100%;
+            padding: 40px;
+        }
+        
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+        }
+        
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 40px;
+            font-size: 1.1em;
+        }
+        
+        .images-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+        
+        .image-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        .image-section h3 {
+            color: #555;
+            margin-bottom: 15px;
+            font-size: 1.3em;
+        }
+        
+        .image-upload {
+            width: 100%;
+            aspect-ratio: 1;
+            border: 3px dashed #ddd;
+            border-radius: 15px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: #f9f9f9;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .image-upload:hover {
+            border-color: #667eea;
+            background: #f0f0ff;
+        }
+        
+        .image-upload.has-image {
+            border-style: solid;
+            border-color: #667eea;
+        }
+        
+        .image-preview {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: none;
+        }
+        
+        .image-preview.show {
+            display: block;
+        }
+        
+        .upload-icon {
+            font-size: 3em;
+            color: #999;
+            margin-bottom: 10px;
+        }
+        
+        .upload-text {
+            color: #666;
+            text-align: center;
+            padding: 0 20px;
+        }
+        
+        .upload-content {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        input[type="file"] {
+            display: none;
+        }
+        
+        .camera-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        #video {
+            width: 100%;
+            aspect-ratio: 1;
+            border-radius: 15px;
+            background: #000;
+            display: none;
+            object-fit: cover;
+            position: relative;
+        }
+        
+        #video.show {
+            display: block;
+        }
+        
+        .camera-guide {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 60%;
+            height: 80%;
+            border: 3px solid rgba(102, 126, 234, 0.7);
+            border-radius: 50%;
+            pointer-events: none;
+            display: none;
+        }
+        
+        .camera-guide.show {
+            display: block;
+        }
+        
+        .camera-hint {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 10px;
+            font-size: 0.9em;
+            display: none;
+            z-index: 10;
+        }
+        
+        .camera-hint.show {
+            display: block;
+        }
+        
+        .btn {
+            padding: 15px 40px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.1em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin: 10px;
+        }
+        
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .btn-primary:not(:disabled):hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+        
+        .btn-secondary:hover {
+            background: #5a6268;
+        }
+        
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+        
+        .btn-success:hover {
+            background: #218838;
+        }
+        
+        .buttons-container {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin-top: 30px;
+        }
+        
+        .result {
+            margin-top: 30px;
+            padding: 25px;
+            border-radius: 15px;
+            text-align: center;
+            display: none;
+            animation: slideIn 0.5s;
+        }
+        
+        .result.show {
+            display: block;
+        }
+        
+        .result.same {
+            background: #d4edda;
+            border: 2px solid #28a745;
+        }
+        
+        .result.different {
+            background: #f8d7da;
+            border: 2px solid #dc3545;
+        }
+        
+        .result h2 {
+            margin-bottom: 15px;
+            font-size: 2em;
+        }
+        
+        .result.same h2 {
+            color: #28a745;
+        }
+        
+        .result.different h2 {
+            color: #dc3545;
+        }
+        
+        .result p {
+            font-size: 1.2em;
+            color: #555;
+        }
+        
+        .confidence {
+            font-size: 1.5em;
+            font-weight: bold;
+            margin: 15px 0;
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            margin-top: 20px;
+        }
+        
+        .loading.show {
+            display: block;
+        }
+        
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        @media (max-width: 768px) {
+            .images-container {
+                grid-template-columns: 1fr;
+            }
+            
+            h1 {
+                font-size: 1.8em;
+            }
+            
+            .container {
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 Verificación Facial</h1>
+        <p class="subtitle">Sube una foto antigua y toma una nueva para verificar identidad</p>
+        
+        <div class="images-container">
+            <!-- Foto antigua -->
+            <div class="image-section">
+                <h3>📸 Foto de Referencia</h3>
+                <label for="file-upload" class="image-upload" id="upload-area">
+                    <img id="preview1" class="image-preview" alt="Vista previa">
+                    <div class="upload-content" id="upload-content">
+                        <div class="upload-icon">📁</div>
+                        <p class="upload-text">Click para subir foto antigua</p>
+                    </div>
+                </label>
+                <input type="file" id="file-upload" accept="image/*">
+            </div>
+            
+            <!-- Cámara en vivo -->
+            <div class="image-section camera-section">
+                <h3>📷 Foto Actual</h3>
+                <div class="image-upload" id="camera-area" style="position: relative;">
+                    <video id="video" autoplay playsinline></video>
+                    <div class="camera-guide" id="camera-guide"></div>
+                    <div class="camera-hint" id="camera-hint">Centra tu rostro en el óvalo</div>
+                    <img id="preview2" class="image-preview" alt="Vista previa">
+                    <div class="upload-content" id="camera-placeholder">
+                        <div class="upload-icon">📷</div>
+                        <p class="upload-text">Activa la cámara para tomar foto</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="buttons-container">
+            <button class="btn btn-secondary" id="btn-camera" onclick="startCamera()">
+                🎥 Activar Cámara
+            </button>
+            <button class="btn btn-success" id="btn-capture" onclick="capturePhoto()" style="display:none;">
+                📸 Capturar Foto
+            </button>
+            <button class="btn btn-primary" id="btn-verify" onclick="verifyFaces()" disabled>
+                ⏳ Cargando modelo...
+            </button>
+        </div>
+        
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Verificando identidad...</p>
+        </div>
+        
+        <div class="result" id="result">
+            <h2 id="result-title"></h2>
+            <p class="confidence" id="result-confidence"></p>
+            <p id="result-message"></p>
+        </div>
+    </div>
+    
+    <script>
+        let stream = null;
+        let referenceImage = null;
+        let capturedImage = null;
+        let modelReady = false;
+        
+        // Verificar estado del modelo al cargar la página
+        async function checkModelStatus() {
+            const btn = document.getElementById('btn-verify');
+            
+            try {
+                const response = await fetch('/model-status');
+                const data = await response.json();
+                
+                if (data.ready) {
+                    modelReady = true;
+                    btn.disabled = false;
+                    btn.textContent = '✓ Verificar Identidad';
+                    btn.style.background = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
+                    console.log('✓ Modelo listo para usar');
+                } else {
+                    // Seguir esperando
+                    btn.textContent = '⏳ Cargando modelo...';
+                    setTimeout(checkModelStatus, 1000);
+                    console.log('⏳ Modelo aún cargando...');
+                }
+            } catch (error) {
+                console.error('Error verificando modelo:', error);
+                btn.textContent = '⚠ Error cargando modelo';
+                btn.style.background = '#dc3545';
+                setTimeout(checkModelStatus, 3000);
+            }
+        }
+        
+        // Iniciar verificación al cargar
+        window.addEventListener('load', function() {
+            console.log('🔄 Verificando estado del modelo...');
+            checkModelStatus();
+        });
+        
+        // Subir foto de referencia
+        document.getElementById('file-upload').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    referenceImage = file;
+                    const preview = document.getElementById('preview1');
+                    preview.src = event.target.result;
+                    preview.classList.add('show');
+                    document.getElementById('upload-area').classList.add('has-image');
+                    document.getElementById('upload-content').style.display = 'none';
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+        
+        // Activar cámara
+        async function startCamera() {
+            try {
+                // Resetear la imagen capturada anterior
+                capturedImage = null;
+                document.getElementById('preview2').classList.remove('show');
+                document.getElementById('camera-area').classList.remove('has-image');
+                
+                stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { 
+                        facingMode: 'user',
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 }
+                    } 
+                });
+                const video = document.getElementById('video');
+                video.srcObject = stream;
+                
+                // Esperar a que el video esté listo
+                await new Promise((resolve) => {
+                    video.onloadedmetadata = () => {
+                        video.play();
+                        resolve();
+                    };
+                });
+                
+                video.classList.add('show');
+                document.getElementById('camera-placeholder').style.display = 'none';
+                document.getElementById('camera-guide').classList.add('show');
+                document.getElementById('camera-hint').classList.add('show');
+                document.getElementById('btn-camera').style.display = 'none';
+                document.getElementById('btn-capture').style.display = 'inline-block';
+            } catch (err) {
+                alert('Error al acceder a la cámara: ' + err.message);
+            }
+        }
+        
+        // Capturar foto
+        function capturePhoto() {
+            const video = document.getElementById('video');
+            const canvas = document.createElement('canvas');
+            
+            // Asegurar que el video tiene dimensiones válidas
+            if (video.videoWidth === 0 || video.videoHeight === 0) {
+                alert('Error: El video no está listo. Espera un momento e intenta de nuevo.');
+                return;
+            }
+            
+            // Usar dimensiones más grandes para mejor calidad
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            
+            const ctx = canvas.getContext('2d');
+            
+            // Dibujar la imagen con mejor calidad
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            
+            // Convertir a blob con alta calidad
+            canvas.toBlob(function(blob) {
+                if (!blob || blob.size === 0) {
+                    alert('Error al capturar la imagen. Intenta de nuevo.');
+                    return;
+                }
+                
+                // Crear el archivo con timestamp único para evitar caché
+                const timestamp = Date.now();
+                capturedImage = new File([blob], `captured_${timestamp}.jpg`, { type: 'image/jpeg' });
+                console.log('✅ Imagen capturada:', capturedImage.size, 'bytes');
+                
+                const preview = document.getElementById('preview2');
+                preview.src = canvas.toDataURL('image/jpeg', 0.98);
+                preview.classList.add('show');
+                
+                // Ocultar video
+                video.classList.remove('show');
+                document.getElementById('camera-guide').classList.remove('show');
+                document.getElementById('camera-hint').classList.remove('show');
+                document.getElementById('camera-area').classList.add('has-image');
+                
+                // Detener cámara
+                if (stream) {
+                    stream.getTracks().forEach(track => track.stop());
+                    stream = null;
+                }
+                
+                document.getElementById('btn-capture').style.display = 'none';
+                document.getElementById('btn-camera').textContent = '🔄 Tomar otra foto';
+                document.getElementById('btn-camera').style.display = 'inline-block';
+            }, 'image/jpeg', 0.98);
+        }
+        
+        // Verificar rostros
+        async function verifyFaces() {
+            if (!modelReady) {
+                alert('⏳ El modelo aún se está cargando. Por favor espera unos segundos.');
+                return;
+            }
+            
+            if (!referenceImage || !capturedImage) {
+                alert('Por favor sube una foto de referencia y captura una foto actual');
+                return;
+            }
+            
+            console.log('Enviando imágenes:', {
+                referenceImage: referenceImage.size + ' bytes',
+                capturedImage: capturedImage.size + ' bytes'
+            });
+            
+            const formData = new FormData();
+            formData.append('image1', referenceImage);
+            formData.append('image2', capturedImage);
+            
+            // Mostrar loading
+            document.getElementById('loading').classList.add('show');
+            document.getElementById('result').classList.remove('show');
+            
+            try {
+                const response = await fetch('/verify', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || 'Error en la verificación');
+                }
+                
+                const data = await response.json();
+                console.log('Resultado:', data);
+                
+                // Ocultar loading
+                document.getElementById('loading').classList.remove('show');
+                
+                // Mostrar resultado
+                const resultDiv = document.getElementById('result');
+                const isSame = data.is_same_person;
+                
+                resultDiv.className = 'result show ' + (isSame ? 'same' : 'different');
+                document.getElementById('result-title').textContent = isSame ? '✓ ¡Misma persona!' : '✗ Personas diferentes';
+                document.getElementById('result-confidence').textContent = `Confianza: ${(data.confidence * 100).toFixed(1)}%`;
+                document.getElementById('result-message').textContent = data.message;
+                
+            } catch (error) {
+                console.error('Error completo:', error);
+                document.getElementById('loading').classList.remove('show');
+                alert('Error en la verificación: ' + error.message);
+            }
+        }
+    </script>
+</body>
+</html>
