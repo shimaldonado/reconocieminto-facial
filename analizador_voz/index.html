@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Prueba de Entrevista - Voz</title>
+    <style>
+        body { font-family: sans-serif; text-align: center; padding: 20px; background: #f4f4f9; }
+        #status { color: gray; font-style: italic; }
+        #transcript { border: 1px solid #ccc; padding: 15px; min-height: 100px; width: 80%; margin: 20px auto; background: white; border-radius: 8px; text-align: left; line-height: 1.5; }
+        #metrics { display: none; background: #e7f3ff; padding: 15px; border-radius: 8px; width: 80%; margin: 0 auto; }
+        button { padding: 10px 20px; font-size: 16px; cursor: pointer; border-radius: 5px; border: none; }
+        .start { background-color: #28a745; color: white; }
+        .stop { background-color: #dc3545; color: white; }
+    </style>
+</head>
+<body>
+    <h1>🎙️ Probador de Análisis de Voz</h1>
+    <p id="status">Estado: Desconectado</p>
+    
+    <button id="btnStart" class="start" onclick="startRecording()">Empezar a Hablar</button>
+    <button id="btnStop" class="stop" onclick="stopRecording()" disabled>Terminar Respuesta</button>
+
+    <div id="transcript">La transcripción aparecerá aquí...</div>
+
+    <div id="metrics">
+        <h3>📊 Análisis de la Respuesta</h3>
+        <p><strong>Comunicación:</strong> <span id="valCom">0</span>%</p>
+        <p><strong>Confianza:</strong> <span id="valCon">0</span>%</p>
+        <p><strong>Claridad:</strong> <span id="valCla">0</span>%</p>
+        <p><strong>Profesionalismo:</strong> <span id="valPro">0</span>%</p>
+    </div>
+
+    <script>
+        let socket;
+        let mediaRecorder;
+        let transcriptConfirmado = ""; // Aquí guardamos lo que ya es final
+
+        async function startRecording() {
+            socket = new WebSocket("ws://127.0.0.1:8003/ws/analizador");
+
+            socket.onopen = async () => {
+                document.getElementById('status').innerText = "Estado: Escuchando...";
+                document.getElementById('btnStart').disabled = true;
+                document.getElementById('btnStop').disabled = false;
+                document.getElementById('transcript').innerText = "";
+                document.getElementById('metrics').style.display = 'none';
+                transcriptConfirmado = "";
+                
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+                    mediaRecorder.ondataavailable = (event) => {
+                        if (event.data.size > 0 && socket.readyState === WebSocket.OPEN) {
+                            socket.send(event.data);
+                        }
+                    };
+                    mediaRecorder.start(250);
+                } catch (err) {
+                    alert("No se pudo acceder al micrófono: " + err);
+                }
+            };
+
+            socket.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                const transcriptDiv = document.getElementById('transcript');
+
+                if (data.tipo === "parcial") {
+                    if (data.is_final) {
+                        // Si es final, lo guardamos permanentemente
+                        transcriptConfirmado += " " + data.texto;
+                        transcriptDiv.innerHTML = `<strong>${transcriptConfirmado}</strong>`;
+                    } else {
+                        // Si es interino, lo mostramos en gris pero NO lo guardamos en la variable
+                        transcriptDiv.innerHTML = `<strong>${transcriptConfirmado}</strong> <span style="color: #999;">${data.texto}</span>`;
+                    }
+                } else if (data.tipo === "resultado_final") {
+                    mostrarResultados(data.data);
+                }
+            };
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state !== "inactive") {
+                mediaRecorder.stop();
+            }
+            // Esperar un momento a que llegue el JSON final antes de cerrar el socket
+            setTimeout(() => {
+                if (socket) socket.close();
+                document.getElementById('status').innerText = "Estado: Analizando...";
+                document.getElementById('btnStart').disabled = false;
+                document.getElementById('btnStop').disabled = true;
+            }, 500);
+        }
+
+        function mostrarResultados(metrics) {
+            document.getElementById('status').innerText = "Estado: Finalizado";
+            document.getElementById('metrics').style.display = 'block';
+            
+            // Asignamos los porcentajes que envía tu API
+            document.getElementById('valCom').innerText = metrics.comunicacion;
+            document.getElementById('valCon').innerText = metrics.confianza;
+            document.getElementById('valCla').innerText = metrics.claridad;
+            document.getElementById('valPro').innerText = metrics.profesionalismo;
+        }
+    </script>
+</body>
+</html>

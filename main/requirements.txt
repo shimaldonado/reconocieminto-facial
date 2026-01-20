@@ -8,19 +8,20 @@ pydantic==2.5.3
 pydantic-settings==2.1.0
 python-dotenv==1.0.0
 
-# DeepFace y sus dependencias
+# DeepFace y TensorFlow
 deepface==0.0.87
-tensorflow==2.15.0  # Backend de DeepFace
-# Alternativa: tensorflow-cpu==2.15.0 (si no tienes GPU)
+tensorflow>=2.15.0
+tf-keras  # <- AGREGAR ESTA LÍNEA
 
 # Procesamiento de imágenes
 opencv-python==4.9.0.80
+opencv-contrib-python==4.9.0.80
 Pillow==10.2.0
 
 # Utilidades
-numpy==1.24.3
-pandas==2.1.4  # Requerido por DeepFace
+numpy==1.26.4
+pandas==2.2.0
 
-# Opcional: Para usar diferentes detectores
-# mtcnn==0.1.1  # Detector MTCNN
-# retina-face==0.0.13  # RetinaFace detector
+# Detectores adicionales
+mtcnn==0.1.1
+retina-face==0.0.17

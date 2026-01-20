@@ -15,18 +15,55 @@ app = FastAPI(title="API Verificación Facial")
 # Servir frontend
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
-MODEL_NAME = "ArcFace"   # Facenet | ArcFace | VGG-Face
-DETECTOR = "retinaface"      # opencv | mtcnn | retinaface
+# ==================== CONFIGURACIÓN ====================
+MODEL_NAME = "Facenet"        # Facenet | ArcFace | VGG-Face
+DETECTOR = "mtcnn"            # opencv | mtcnn | retinaface
+
+# Umbral personalizado - Ajusta según necesites:
+# Facenet: 0.30 (estricto) | 0.40 (balanceado) | 0.50 (permisivo)
+# ArcFace: 0.50 (estricto) | 0.68 (balanceado) | 0.80 (permisivo)
+CUSTOM_THRESHOLD = 0.40
+
 model_ready = False
 
 
-# -------------------------------
-# Precargar modelo en background
-# -------------------------------
+# ==================== PREPROCESAMIENTO DE IMÁGENES ====================
+def preprocess_image(img):
+    """Mejora la calidad de la imagen antes de procesarla"""
+    
+    # Convertir a RGB si es necesario
+    if len(img.shape) == 2:
+        img = cv2.cvtColor(img, cv2.COLOR_GRAY2RGB)
+    elif img.shape[2] == 4:
+        img = cv2.cvtColor(img, cv2.COLOR_BGRA2RGB)
+    
+    # Ecualización de histograma para mejorar contraste
+    img_yuv = cv2.cvtColor(img, cv2.COLOR_RGB2YUV)
+    img_yuv[:,:,0] = cv2.equalizeHist(img_yuv[:,:,0])
+    img = cv2.cvtColor(img_yuv, cv2.COLOR_YUV2RGB)
+    
+    # Reducir ruido
+    img = cv2.fastNlMeansDenoisingColored(img, None, 10, 10, 7, 21)
+    
+    # Redimensionar si es muy grande (optimización)
+    max_dimension = 1920
+    height, width = img.shape[:2]
+    if max(height, width) > max_dimension:
+        scale = max_dimension / max(height, width)
+        new_width = int(width * scale)
+        new_height = int(height * scale)
+        img = cv2.resize(img, (new_width, new_height), interpolation=cv2.INTER_LANCZOS4)
+    
+    return img
+
+
+# ==================== PRECARGAR MODELO ====================
 def load_model():
     global model_ready
     try:
         print("🔄 Iniciando carga del modelo...")
+        print(f"📊 Modelo: {MODEL_NAME} | Detector: {DETECTOR} | Umbral: {CUSTOM_THRESHOLD}")
+        
         # Crear una imagen dummy para forzar la carga del modelo
         dummy_img = np.zeros((224, 224, 3), dtype=np.uint8)
         
@@ -63,12 +100,15 @@ def load_model():
 threading.Thread(target=load_model, daemon=True).start()
 
 
-# -------------------------------
-# Estado del modelo
-# -------------------------------
+# ==================== ENDPOINTS ====================
 @app.get("/model-status")
 def model_status():
-    return {"ready": model_ready}
+    return {
+        "ready": model_ready,
+        "model": MODEL_NAME,
+        "detector": DETECTOR,
+        "threshold": CUSTOM_THRESHOLD
+    }
 
 
 @app.get("/")
@@ -76,11 +116,9 @@ def read_index():
     return FileResponse("static/index.html")
 
 
-# -------------------------------
-# Función auxiliar para validar imagen
-# -------------------------------
+# ==================== VALIDACIÓN DE IMÁGENES ====================
 def validate_and_save_image(content: bytes, filename: str) -> str:
-    """Valida y guarda una imagen, retorna la ruta del archivo"""
+    """Valida, preprocesa y guarda una imagen, retorna la ruta del archivo"""
     
     # Convertir bytes a numpy array
     nparr = np.frombuffer(content, np.uint8)
@@ -95,7 +133,11 @@ def validate_and_save_image(content: bytes, filename: str) -> str:
     if img.shape[0] < 50 or img.shape[1] < 50:
         raise ValueError(f"Imagen demasiado pequeña: {img.shape}")
     
-    print(f"📐 Dimensiones de {filename}: {img.shape[1]}x{img.shape[0]}")
+    print(f"📐 Dimensiones originales de {filename}: {img.shape[1]}x{img.shape[0]}")
+    
+    # *** PREPROCESAMIENTO ***
+    img = preprocess_image(img)
+    print(f"✨ Imagen preprocesada: {img.shape[1]}x{img.shape[0]}")
     
     # Guardar la imagen procesada
     temp_path = tempfile.mktemp(suffix=".jpg")
@@ -107,9 +149,7 @@ def validate_and_save_image(content: bytes, filename: str) -> str:
     return temp_path
 
 
-# -------------------------------
-# Verificación facial
-# -------------------------------
+# ==================== VERIFICACIÓN FACIAL ====================
 @app.post("/verify")
 async def verify_faces(
     image1: UploadFile = File(...),
@@ -151,7 +191,7 @@ async def verify_faces(
 
         print("🔍 Iniciando verificación con DeepFace...")
         
-        # Verificación con DeepFace con manejo mejorado de errores
+        # Verificación con DeepFace
         try:
             result = DeepFace.verify(
                 img1_path=img1_path,
@@ -195,26 +235,28 @@ async def verify_faces(
             else:
                 raise ValueError(f"No se pudo detectar rostros en las imágenes. Asegúrate de que ambas fotos muestren claramente el rostro. Error: {error_str}")
         except Exception as e:
-            # Cualquier otro error de DeepFace
             print(f"❌ Error inesperado en DeepFace: {type(e).__name__}: {str(e)}")
             traceback.print_exc()
             raise ValueError(f"Error en el procesamiento: {str(e)}")
         
-        print(f"✅ Verificación completada exitosamente")
-        print(f"   - Verificado: {result['verified']}")
-        print(f"   - Distancia: {result['distance']}")
-        print(f"   - Umbral: {result['threshold']}")
-
-        verified = result["verified"]
+        # Obtener resultados
         distance = result["distance"]
-        threshold = result["threshold"]
-
-        # Confianza aproximada (invertida para que mayor distancia = menor confianza)
-        if threshold > 0:
-            confidence = max(0.0, min(1.0, 1 - (distance / threshold)))
+        threshold_default = result["threshold"]
+        
+        # *** APLICAR UMBRAL PERSONALIZADO ***
+        verified = distance < CUSTOM_THRESHOLD
+        
+        # Calcular confianza basada en el umbral personalizado
+        if CUSTOM_THRESHOLD > 0:
+            confidence = max(0.0, min(1.0, 1 - (distance / CUSTOM_THRESHOLD)))
         else:
             confidence = 1.0 if verified else 0.0
-
+        
+        print(f"✅ Verificación completada exitosamente")
+        print(f"   - Distancia: {distance:.4f}")
+        print(f"   - Umbral por defecto: {threshold_default:.4f}")
+        print(f"   - Umbral personalizado: {CUSTOM_THRESHOLD:.4f}")
+        print(f"   - Verificado: {verified}")
         print(f"   - Confianza calculada: {confidence * 100:.2f}%")
         print(f"{'='*60}\n")
 
@@ -222,19 +264,20 @@ async def verify_faces(
             "is_same_person": verified,
             "confidence": round(confidence, 3),
             "distance": round(distance, 4),
-            "threshold": threshold,
+            "threshold_used": CUSTOM_THRESHOLD,
+            "threshold_default": threshold_default,
             "model": MODEL_NAME,
+            "detector": DETECTOR,
             "message": (
-                "Los rostros corresponden a la misma persona"
+                "✓ Los rostros corresponden a la misma persona"
                 if verified
-                else "Los rostros NO corresponden a la misma persona"
+                else "✗ Los rostros NO corresponden a la misma persona"
             )
         })
 
     except HTTPException:
         raise
     except ValueError as ve:
-        # Errores de validación que queremos mostrar al usuario
         print(f"❌ Error de validación: {ve}")
         print(f"{'='*60}\n")
         raise HTTPException(status_code=400, detail=str(ve))
